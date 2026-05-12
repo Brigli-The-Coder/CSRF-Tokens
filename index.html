@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Hub | CSRF Explained</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --accent: #a855f7;
+            --bg: #0f172a;
+        }
+
+        body { 
+            margin: 0; 
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: #f8fafc;
+            overflow-x: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        #bg-canvas { 
+            position: fixed; 
+            top: 0; left: 0; 
+            z-index: -1; 
+            filter: blur(80px); /* Krijon atë efektin modern të dritave që lëvizin */
+            opacity: 0.6;
+        }
+
+        .glass-card {
+            max-width: 700px;
+            margin: 20px;
+            padding: 50px;
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Vija gradient sipër kartës */
+        .glass-card::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+        }
+
+        h1 {
+            font-size: 32px;
+            font-weight: 800;
+            margin-bottom: 24px;
+            letter-spacing: -0.025em;
+            background: linear-gradient(to right, #fff, #cbd5e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .info-grid {
+            display: grid;
+            gap: 24px;
+            margin-top: 30px;
+        }
+
+        .info-item {
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: transform 0.2s ease;
+        }
+
+        .info-item:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        h3 {
+            margin-top: 0;
+            color: var(--primary);
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        p {
+            line-height: 1.7;
+            color: #94a3b8;
+            font-size: 15px;
+            margin-bottom: 0;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 12px;
+            background: rgba(34, 197, 94, 0.1);
+            color: #4ade80;
+            border-radius: 99px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: #4ade80;
+            border-radius: 50%;
+            margin-right: 8px;
+            box-shadow: 0 0 10px #4ade80;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="glass-card">
+        <div class="status-badge">
+            <div class="status-dot"></div> Secure Connection Verified
+        </div>
+        
+        <h1>What is a CSRF Token?</h1>
+        
+        <div class="info-grid">
+            <div class="info-item">
+                <h3>The "Digital Handshake"</h3>
+                <p>A CSRF (Cross-Site Request Forgery) token is a unique, cryptographically strong secret that proves a request is legitimate and originated from our verified interface.</p>
+            </div>
+
+            <div class="info-item">
+                <h3>Why it matters</h3>
+                <p>It prevents malicious websites from forging requests on your behalf. Without this "handshake," an attacker could theoretically trigger actions in your account just by having you visit their site in another tab.</p>
+            </div>
+
+            <div class="info-item">
+                <h3>Session Security</h3>
+                <p>If you're seeing a "Token Mismatch" error, your session likely timed out. <strong>Refreshing the page</strong> generates a fresh token and restores your secure access immediately.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        // Krijojmë një "blob" dritash që lëvizin
+        const particlesGeometry = new THREE.SphereGeometry(4, 32, 32);
+        const particlesMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x6366f1, 
+            emissive: 0x4f46e5,
+            shininess: 100 
+        });
+
+        const sphere1 = new THREE.Mesh(particlesGeometry, particlesMaterial);
+        const sphere2 = new THREE.Mesh(particlesGeometry, particlesMaterial);
+        sphere2.material.color.setHex(0xa855f7);
+        
+        scene.add(sphere1);
+        scene.add(sphere2);
+
+        const light1 = new THREE.PointLight(0x6366f1, 2, 50);
+        scene.add(light1);
+        const light2 = new THREE.PointLight(0xa855f7, 2, 50);
+        scene.add(light2);
+
+        camera.position.z = 15;
+
+        let time = 0;
+        function animate() {
+            time += 0.01;
+            requestAnimationFrame(animate);
+            
+            sphere1.position.x = Math.sin(time * 0.7) * 10;
+            sphere1.position.y = Math.cos(time * 0.5) * 5;
+            
+            sphere2.position.x = Math.cos(time * 0.3) * 12;
+            sphere2.position.y = Math.sin(time * 0.8) * 6;
+
+            light1.position.copy(sphere1.position);
+            light2.position.copy(sphere2.position);
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
